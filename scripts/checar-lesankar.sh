@@ -36,7 +36,7 @@ for linha in "${CHECKS[@]}"; do
 done
 
 # Mapa (15/11/2026): as peças do mapa do app e do painel estão carregando?
-# 1) /mapa/saude da API: teste do próprio servidor a cada 10 min (com a chave da Esri e o
+# 1) /mapa/saude da API: teste do próprio servidor a cada 5 min (com a chave da Esri e o
 #    mesmo "Referer" do app) + o que os celulares/painel relataram na última hora.
 # 2) Enquanto não houver chave da Esri, baixa daqui mesmo uma peça de cada provedor de hoje
 #    (OpenStreetMap e satélite da Esri sem chave), que podem cair sem aviso.

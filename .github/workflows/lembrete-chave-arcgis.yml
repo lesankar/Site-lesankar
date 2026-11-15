@@ -1,0 +1,27 @@
+# Lembrete do vencimento da chave da ArcGIS (14/11/2027) + mantém as tarefas agendadas ligadas.
+# Em repositório público o GitHub desliga tarefas agendadas depois de 60 dias sem commit;
+# o primeiro passo religa este lembrete e o monitor toda semana.
+# A partir de 01/10/2027 o passo do lembrete falha e o GitHub manda e-mail (toda segunda).
+name: Lembrete chave ArcGIS
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # toda segunda, 09:00 de Brasília
+    - cron: "0 12 1 10 *"  # e no dia 1º de outubro
+  workflow_dispatch: {}     # botão "Run workflow" para testar
+permissions:
+  actions: write
+  contents: read
+jobs:
+  lembrete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Manter monitor e lembrete ligados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow enable monitor-lesankar.yml -R "$GITHUB_REPOSITORY"
+          gh workflow enable lembrete-chave-arcgis.yml -R "$GITHUB_REPOSITORY"
+      - uses: actions/checkout@v4
+      - name: Vencimento da chave ArcGIS
+        run: bash scripts/lembrete-chave-arcgis.sh
