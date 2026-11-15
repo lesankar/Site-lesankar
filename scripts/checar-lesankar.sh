@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Monitor Lesankar: confere se site, páginas legais, API e painel estão no ar e sem texto quebrado.
+# Sai com código 1 se algo falhar (o GitHub Actions manda e-mail; no VPS, o cron avisa no WhatsApp).
+#
+# Variáveis opcionais para alerta no WhatsApp via CallMeBot (grátis, https://www.callmebot.com/blog/free-api-whatsapp-messages/):
+#   WHATS_FONE=5511982631120   WHATS_APIKEY=123456
+set -uo pipefail
+
+UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+FALHAS=()
+
+# formato: URL | texto que PRECISA aparecer | regex que NÃO pode aparecer
+CHECKS=(
+  "https://api.lesankar.com.br/privacidade|Política de Privacidade|^---|meta-viewport:|^title:"
+  "https://api.lesankar.com.br/excluir-conta|exclusão|^---|meta-viewport:|^title:"
+  "https://api.lesankar.com.br/painel|<|__NADA__"
+  "https://www.lesankar.com.br/|Lesankar|Confirme se o plano|Sitewww|\*\*\*|montados a partir do que você passou"
+)
+
+for linha in "${CHECKS[@]}"; do
+  url="${linha%%|*}"; resto="${linha#*|}"
+  precisa="${resto%%|*}"; proibido="${resto#*|}"
+  corpo="$(mktemp)"
+  code=$(curl -sL --max-time 25 -A "$UA" -o "$corpo" -w '%{http_code}' "$url" || echo 000)
+  if [ "$code" != 200 ]; then
+    FALHAS+=("$url respondeu HTTP $code")
+  elif ! grep -qi -- "$precisa" "$corpo"; then
+    FALHAS+=("$url sem o texto esperado ($precisa)")
+  elif [ "$proibido" != "__NADA__" ] && grep -qE -- "$proibido" "$corpo"; then
+    achado=$(grep -oE -- "$proibido" "$corpo" | head -1)
+    FALHAS+=("$url com texto quebrado: '$achado'")
+  else
+    echo "OK   $url"
+  fi
+  rm -f "$corpo"
+done
+
+# portas dos rastreadores (só funciona onde há saída TCP livre, ex.: VPS ou GitHub Actions)
+for porta in 5023 5024; do
+  if timeout 8 bash -c "</dev/tcp/rastreio.lesankar.com.br/$porta" 2>/dev/null; then echo "OK   tcp $porta"; else FALHAS+=("porta $porta (rastreadores) fechada"); fi
+done
+
+if [ ${#FALHAS[@]} -eq 0 ]; then echo "Tudo certo."; exit 0; fi
+
+MSG="Lesankar ALERTA: $(printf '%s; ' "${FALHAS[@]}")"
+echo "$MSG"
+if [ -n "${WHATS_FONE:-}" ] && [ -n "${WHATS_APIKEY:-}" ]; then
+  curl -s --max-time 20 -G "https://api.callmebot.com/whatsapp.php" \
+    --data-urlencode "phone=$WHATS_FONE" --data-urlencode "apikey=$WHATS_APIKEY" --data-urlencode "text=$MSG" >/dev/null || true
+fi
+exit 1

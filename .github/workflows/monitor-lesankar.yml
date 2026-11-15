@@ -1,0 +1,20 @@
+# Monitor gratuito no GitHub Actions. Coloque este arquivo no repositório do site
+# (lesankar.github.io) em .github/workflows/ e o checar-lesankar.sh em scripts/.
+# Se falhar, o GitHub manda e-mail automaticamente para você.
+# Opcional: em Settings > Secrets > Actions, crie WHATS_FONE e WHATS_APIKEY (CallMeBot) para alerta no WhatsApp.
+name: Monitor Lesankar
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # a cada 15 minutos
+  workflow_dispatch: {}       # botão "Run workflow" para testar
+jobs:
+  checar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checar site, páginas legais, API e portas
+        env:
+          WHATS_FONE: ${{ secrets.WHATS_FONE }}
+          WHATS_APIKEY: ${{ secrets.WHATS_APIKEY }}
+        run: bash scripts/checar-lesankar.sh
