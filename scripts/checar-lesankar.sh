@@ -35,6 +35,33 @@ for linha in "${CHECKS[@]}"; do
   rm -f "$corpo"
 done
 
+# Mapa (15/11/2026): as peças do mapa do app e do painel estão carregando?
+# 1) /mapa/saude da API: teste do próprio servidor a cada 10 min (com a chave da Esri e o
+#    mesmo "Referer" do app) + o que os celulares/painel relataram na última hora.
+# 2) Enquanto não houver chave da Esri, baixa daqui mesmo uma peça de cada provedor de hoje
+#    (OpenStreetMap e satélite da Esri sem chave), que podem cair sem aviso.
+REF='https://lesankar.com.br/'
+saude="$(mktemp)"
+code=$(curl -s --max-time 25 -o "$saude" -w '%{http_code}' "https://api.lesankar.com.br/mapa/saude" || echo 000)
+if [ "$code" = 200 ]; then
+  if grep -q '"ok":true' "$saude"; then echo "OK   mapa (saúde da API)"; else
+    FALHAS+=("MAPA: as peças pararam de carregar - $(grep -oE '"problemas":\[[^]]+\]' "$saude" | head -3 | tr '\n' ' ')")
+  fi
+elif [ "$code" = 404 ]; then
+  echo "--   /mapa/saude ainda não instalado na API (só o teste direto abaixo vale)"
+else
+  FALHAS+=("MAPA: /mapa/saude respondeu HTTP $code")
+fi
+if ! grep -q '"chave_esri":true' "$saude" 2>/dev/null; then
+  for peca in "https://tile.openstreetmap.org/15/12139/18590.png|ruas (OpenStreetMap)" \
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/18590/12139|satélite (Esri sem chave)"; do
+    url="${peca%%|*}"; nome="${peca#*|}"
+    tipo=$(curl -s --max-time 20 -A 'Lesankar-monitor/1.0 (+https://www.lesankar.com.br)' -e "$REF" -o /dev/null -w '%{http_code} %{content_type}' "$url" || echo "000 -")
+    case "$tipo" in "200 image/"*) echo "OK   peça do mapa: $nome";; *) FALHAS+=("MAPA: peça de $nome não carregou ($tipo)");; esac
+  done
+fi
+rm -f "$saude"
+
 # portas dos rastreadores (só funciona onde há saída TCP livre, ex.: VPS ou GitHub Actions)
 for porta in 5023 5024; do
   if timeout 8 bash -c "</dev/tcp/rastreio.lesankar.com.br/$porta" 2>/dev/null; then echo "OK   tcp $porta"; else FALHAS+=("porta $porta (rastreadores) fechada"); fi
