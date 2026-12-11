@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Checar site, páginas legais, API e portas
         env:
           WHATS_FONE: ${{ secrets.WHATS_FONE }}

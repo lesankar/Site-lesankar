@@ -21,7 +21,7 @@ for linha in "${CHECKS[@]}"; do
   url="${linha%%|*}"; resto="${linha#*|}"
   precisa="${resto%%|*}"; proibido="${resto#*|}"
   corpo="$(mktemp)"
-  code=$(curl -sL --max-time 25 -A "$UA" -o "$corpo" -w '%{http_code}' "$url" || echo 000)
+  code=$(curl -sL --max-time 25 -A "$UA" -o "$corpo" -w '%{http_code}' "$url") || true; code=${code:-000}
   if [ "$code" != 200 ]; then
     FALHAS+=("$url respondeu HTTP $code")
   elif ! grep -qi -- "$precisa" "$corpo"; then
@@ -42,7 +42,7 @@ done
 #    (OpenStreetMap e satélite da Esri sem chave), que podem cair sem aviso.
 REF='https://lesankar.com.br/'
 saude="$(mktemp)"
-code=$(curl -s --max-time 25 -o "$saude" -w '%{http_code}' "https://api.lesankar.com.br/mapa/saude" || echo 000)
+code=$(curl -s --max-time 25 -o "$saude" -w '%{http_code}' "https://api.lesankar.com.br/mapa/saude") || true; code=${code:-000}
 if [ "$code" = 200 ]; then
   if grep -q '"ok":true' "$saude"; then echo "OK   mapa (saúde da API)"; else
     FALHAS+=("MAPA: as peças pararam de carregar - $(grep -oE '"problemas":\[[^]]+\]' "$saude" | head -3 | tr '\n' ' ')")
@@ -56,7 +56,7 @@ if ! grep -q '"chave_esri":true' "$saude" 2>/dev/null; then
   for peca in "https://tile.openstreetmap.org/15/12139/18590.png|ruas (OpenStreetMap)" \
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/18590/12139|satélite (Esri sem chave)"; do
     url="${peca%%|*}"; nome="${peca#*|}"
-    tipo=$(curl -s --max-time 20 -A 'Lesankar-monitor/1.0 (+https://www.lesankar.com.br)' -e "$REF" -o /dev/null -w '%{http_code} %{content_type}' "$url" || echo "000 -")
+    tipo=$(curl -s --max-time 20 -A 'Lesankar-monitor/1.0 (+https://www.lesankar.com.br)' -e "$REF" -o /dev/null -w '%{http_code} %{content_type}' "$url") || true; tipo=${tipo:-000 -}
     case "$tipo" in "200 image/"*) echo "OK   peça do mapa: $nome";; *) FALHAS+=("MAPA: peça de $nome não carregou ($tipo)");; esac
   done
 fi
