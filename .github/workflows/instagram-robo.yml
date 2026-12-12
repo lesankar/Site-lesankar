@@ -4,6 +4,10 @@ name: Robo Instagram
 on:
   schedule:
     - cron: "3,18,33,48 * * * *"
+  # Reserva: o agendamento do GitHub pode atrasar; o Monitor Lesankar roda a cada 15 min e também aciona o robô.
+  workflow_run:
+    workflows: ["Monitor Lesankar"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       teste:
