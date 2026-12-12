@@ -23,7 +23,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API = "https://graph.instagram.com/v23.0"
+# Com IG_USER_ID (chave permanente de usuário do sistema, login do Facebook) usa graph.facebook.com;
+# sem ele, usa a chave de 60 dias do login do Instagram (graph.instagram.com).
+IG_USER_ID = os.environ.get("IG_USER_ID", "").strip()
+API = "https://graph.facebook.com/v23.0" if IG_USER_ID else "https://graph.instagram.com/v23.0"
 SITE = "https://www.lesankar.com.br/midia/instagram/"
 PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "instagram-agenda")
 AGENDA = os.path.join(PASTA, "agenda.json")
@@ -93,6 +96,8 @@ def salvar_chave(c):
 
 
 def renovar(c):
+    if IG_USER_ID:  # chave de usuário do sistema não expira
+        return c
     ultimo = dt.date.fromisoformat(c["renovado"][:10])
     if (agora().date() - ultimo).days < 7:
         return c
@@ -173,10 +178,14 @@ def main():
     teste = "--teste" in sys.argv
     c = renovar(carregar_chave())
     tok = c["token"]
-    eu = chamar("GET", "/me", fields="user_id,username", access_token=tok)
-    uid = eu["user_id"]
+    if IG_USER_ID:
+        eu = chamar("GET", f"/{IG_USER_ID}", fields="username", access_token=tok)
+        uid = IG_USER_ID
+    else:
+        eu = chamar("GET", "/me", fields="user_id,username", access_token=tok)
+        uid = eu["user_id"]
     print(f"Conta conectada: @{eu.get('username')}")
-    if not os.path.exists(CHAVE):
+    if not IG_USER_ID and not os.path.exists(CHAVE):
         salvar_chave({"token": tok, "renovado": c["renovado"]})
     if teste:
         lim = chamar("GET", f"/{uid}/content_publishing_limit", fields="quota_usage,config",
