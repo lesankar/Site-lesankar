@@ -28,7 +28,6 @@ jobs:
       - name: Publicar o que chegou a hora
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
-          IG_SENHA: ${{ secrets.IG_SENHA }}
         run: python3 scripts/publicar_instagram.py ${{ inputs.teste && '--teste' || '' }}
       - name: Guardar o que foi publicado
         if: always()

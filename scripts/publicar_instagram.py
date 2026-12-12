@@ -9,8 +9,9 @@ Item da agenda:
    "midia": ["arquivo.jpg"]   (arquivos em midia/instagram do site, ou URLs https),
    "capa": "capa.jpg" (opcional, só reel), "legenda": "texto com #hashtags"}
 
-Chave de acesso: guardada criptografada em instagram-agenda/chave.enc (senha no segredo IG_SENHA).
-Na primeira vez vem do segredo IG_TOKEN. É renovada sozinha a cada 7 dias (vale 60 dias).
+Chave de acesso: só UM segredo no GitHub, IG_TOKEN (a chave que o painel da Meta gera).
+O robô renova a chave sozinho a cada 7 dias (cada uma vale 60 dias) e guarda a chave nova
+criptografada em instagram-agenda/chave.enc, usando o IG_TOKEN original como senha.
 """
 import datetime as dt
 import json
@@ -66,10 +67,10 @@ def gravar_json(caminho, dados):
 
 
 def openssl(args, entrada):
-    senha = os.environ["IG_SENHA"]
+    senha = os.environ.get("IG_SENHA") or os.environ["IG_TOKEN"].strip()
     p = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-a", "-A",
-                        "-pass", "env:IG_SENHA"] + args, input=entrada, capture_output=True,
-                       env={**os.environ, "IG_SENHA": senha})
+                        "-pass", "env:CHAVE_SENHA"] + args, input=entrada, capture_output=True,
+                       env={**os.environ, "CHAVE_SENHA": senha})
     if p.returncode:
         raise RuntimeError("Falha ao (de)criptografar a chave: " + p.stderr.decode())
     return p.stdout
@@ -81,8 +82,9 @@ def carregar_chave():
             return json.loads(openssl(["-d"], f.read()))
     tok = os.environ.get("IG_TOKEN", "").strip()
     if not tok:
-        sys.exit("Sem chave: crie o segredo IG_TOKEN no GitHub.")
-    return {"token": tok, "renovado": "2000-01-01"}
+        print("Ainda sem chave (segredo IG_TOKEN). Nada a fazer.")
+        sys.exit(0)
+    return {"token": tok, "renovado": agora().date().isoformat()}
 
 
 def salvar_chave(c):
@@ -94,8 +96,12 @@ def renovar(c):
     ultimo = dt.date.fromisoformat(c["renovado"][:10])
     if (agora().date() - ultimo).days < 7:
         return c
-    r = chamar("GET", "https://graph.instagram.com/refresh_access_token",
-               grant_type="ig_refresh_token", access_token=c["token"])
+    try:
+        r = chamar("GET", "https://graph.instagram.com/refresh_access_token",
+                   grant_type="ig_refresh_token", access_token=c["token"])
+    except Exception as e:  # noqa: BLE001  tenta de novo na próxima rodada
+        print("Aviso: não consegui renovar a chave agora:", e)
+        return c
     c = {"token": r["access_token"], "renovado": agora().date().isoformat()}
     salvar_chave(c)
     print("Chave renovada (vale mais 60 dias).")
