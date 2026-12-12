@@ -26,7 +26,7 @@ import urllib.request
 # Com IG_USER_ID (chave permanente de usuário do sistema, login do Facebook) usa graph.facebook.com;
 # sem ele, usa a chave de 60 dias do login do Instagram (graph.instagram.com).
 IG_USER_ID = os.environ.get("IG_USER_ID", "").strip()
-API = "https://graph.facebook.com/v23.0" if IG_USER_ID else "https://graph.instagram.com/v23.0"
+API = "https://graph.facebook.com/v25.0" if IG_USER_ID else "https://graph.instagram.com/v25.0"
 SITE = "https://www.lesankar.com.br/midia/instagram/"
 PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "instagram-agenda")
 AGENDA = os.path.join(PASTA, "agenda.json")
