@@ -1,5 +1,6 @@
 # Robô grátis que publica a agenda do Instagram da Lesankar (instagram-agenda/agenda.json).
-# Roda a cada 15 minutos. Se der erro, o GitHub manda e-mail.
+# Cada execucao fica de vigia ~5h30 (confere a agenda a cada 10 min) e, ao terminar, chama a proxima.
+# O agendamento do GitHub e o Monitor sao so reserva caso a corrente pare. Se der erro, o GitHub manda e-mail.
 name: Robo Instagram
 on:
   schedule:
@@ -16,32 +17,46 @@ on:
         default: false
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: robo-instagram
   cancel-in-progress: false
 jobs:
   publicar:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: |
             scripts
             instagram-agenda
-      - name: Publicar o que chegou a hora
+      - name: Vigiar a agenda e publicar na hora
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: "17841434094537928"  # @lesankarmonitoramento
-          FB_PAGE_ID: "1511444305387350"  # página Lesankar monitoramento inteligente
-        run: python3 scripts/publicar_instagram.py ${{ inputs.teste && '--teste' || '' }}
-      - name: Guardar o que foi publicado
-        if: always()
+          FB_PAGE_ID: "1511444305387350"  # pagina Lesankar monitoramento inteligente
+          TESTE: ${{ inputs.teste && '1' || '' }}
         run: |
           git config user.name "robo-instagram"
           git config user.email "robo-instagram@users.noreply.github.com"
-          for f in instagram-agenda/publicados.json instagram-agenda/chave.enc; do if [ -f "$f" ]; then git add "$f"; fi; done
-          if ! git diff --cached --quiet; then
-            git commit -m "Robo Instagram: atualiza publicados [skip ci]"
-            for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
-          fi
+          fim=$(( $(date +%s) + 330*60 ))
+          erro=0
+          while :; do
+            git pull --rebase -q || true
+            if [ -n "$TESTE" ]; then python3 scripts/publicar_instagram.py --teste; exit $?; fi
+            python3 scripts/publicar_instagram.py || erro=1
+            for f in instagram-agenda/publicados.json instagram-agenda/chave.enc; do if [ -f "$f" ]; then git add "$f"; fi; done
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Robo Instagram: atualiza publicados [skip ci]"
+              for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+            fi
+            if [ "$(date +%s)" -ge "$fim" ]; then break; fi
+            sleep 600
+          done
+          exit $erro
+      - name: Chamar a proxima vigia
+        if: always() && !inputs.teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run instagram-robo.yml --ref main -R "$GITHUB_REPOSITORY"
