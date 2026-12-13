@@ -33,6 +33,7 @@ jobs:
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: "17841434094537928"  # @lesankarmonitoramento
+          FB_PAGE_ID: "1511444305387350"  # página Lesankar monitoramento inteligente
         run: python3 scripts/publicar_instagram.py ${{ inputs.teste && '--teste' || '' }}
       - name: Guardar o que foi publicado
         if: always()

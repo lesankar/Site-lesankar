@@ -174,6 +174,105 @@ def container_carrossel(uid, tok, filhos, leg):
     return r["id"]
 
 
+# ---------------- Facebook (página da Lesankar) ----------------
+# Com FB_PAGE_ID definido, o robô publica a mesma agenda na página do Facebook.
+# Precisa que a chave (usuário do sistema) tenha a página e as permissões
+# pages_manage_posts + pages_read_engagement. Sem isso, só avisa e segue (não dá erro).
+FB_PAGE_ID = os.environ.get("FB_PAGE_ID", "").strip()
+FB = "https://graph.facebook.com/v25.0"
+
+
+def fb_chave_pagina(tok):
+    r = chamar("GET", f"{FB}/{FB_PAGE_ID}", fields="access_token,name", access_token=tok)
+    if "access_token" not in r:
+        raise RuntimeError("a chave ainda não tem acesso de publicação à página")
+    return r["access_token"], r.get("name")
+
+
+def fb_reel(ptok, url, leg):
+    r = chamar("POST", f"{FB}/{FB_PAGE_ID}/video_reels", upload_phase="start", access_token=ptok)
+    vid = r["video_id"]
+    req = urllib.request.Request(r.get("upload_url") or f"https://rupload.facebook.com/video-upload/v25.0/{vid}",
+                                 data=b"", method="POST",
+                                 headers={"Authorization": "OAuth " + ptok, "file_url": url})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as x:
+            x.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Facebook recusou o envio do vídeo {e.code}: "
+                           + e.read().decode(errors="replace").replace(ptok, "***")) from None
+    fim = time.time() + 15 * 60
+    while True:
+        st = chamar("GET", f"{FB}/{vid}", fields="status", access_token=ptok).get("status", {})
+        if st.get("uploading_phase", {}).get("status") == "complete" or st.get("video_status") in ("ready", "upload_complete"):
+            break
+        if st.get("video_status") == "error":
+            raise RuntimeError(f"Facebook recusou o vídeo: {st}")
+        if time.time() > fim:
+            raise RuntimeError("Facebook demorou demais para receber o vídeo")
+        time.sleep(10)
+    chamar("POST", f"{FB}/{FB_PAGE_ID}/video_reels", upload_phase="finish", video_id=vid,
+           video_state="PUBLISHED", description=leg, access_token=ptok)
+    return vid
+
+
+def fb_publicar(ptok, item):
+    tipo, midia, leg = item["tipo"], item["midia"], item.get("legenda", "")
+    if tipo == "reel":
+        return fb_reel(ptok, url_midia(midia[0]), leg)
+    if tipo == "post":
+        return chamar("POST", f"{FB}/{FB_PAGE_ID}/photos", url=url_midia(midia[0]), message=leg,
+                      access_token=ptok)["id"]
+    if tipo == "carrossel":
+        fotos = [chamar("POST", f"{FB}/{FB_PAGE_ID}/photos", url=url_midia(m), published="false",
+                        access_token=ptok)["id"] for m in midia[:10] if not eh_video(m)]
+        anexos = {f"attached_media[{i}]": json.dumps({"media_fbid": f}) for i, f in enumerate(fotos)}
+        return chamar("POST", f"{FB}/{FB_PAGE_ID}/feed", message=leg, access_token=ptok, **anexos)["id"]
+    if tipo == "story":
+        if eh_video(midia[0]):
+            raise RuntimeError("story em vídeo no Facebook ainda não suportado")
+        foto = chamar("POST", f"{FB}/{FB_PAGE_ID}/photos", url=url_midia(midia[0]), published="false",
+                      access_token=ptok)["id"]
+        return chamar("POST", f"{FB}/{FB_PAGE_ID}/photo_stories", photo_id=foto,
+                      access_token=ptok).get("post_id", foto)
+    raise RuntimeError(f"tipo desconhecido: {tipo}")
+
+
+def fb_rodar(tok, agenda, feitos, teste=False):
+    if not FB_PAGE_ID:
+        return 0
+    try:
+        ptok, nome = fb_chave_pagina(tok)
+    except Exception as e:  # noqa: BLE001
+        print("Facebook: ainda sem acesso à página, pulando.", str(e)[:300])
+        return 0
+    print(f"Página do Facebook conectada: {nome}")
+    if teste:
+        return 0
+    falhas = 0
+    for item in sorted(agenda, key=lambda i: i["quando"]):
+        k = "fb:" + item["id"]
+        if feitos.get(k, {}).get("ok"):
+            continue
+        quando = dt.datetime.strptime(item["quando"], "%Y-%m-%d %H:%M").replace(tzinfo=SP)
+        if quando > agora() or agora() - quando > dt.timedelta(hours=ATRASO_MAX_H):
+            continue
+        tentativas = feitos.get(k, {}).get("tentativas", 0)
+        if tentativas >= 3:
+            continue
+        print(f"Facebook: publicando {item['id']} ({item['tipo']})…")
+        try:
+            pid = fb_publicar(ptok, item)
+            feitos[k] = {"ok": True, "post_id": pid, "em": agora().strftime("%Y-%m-%d %H:%M")}
+            print("  publicado:", pid)
+        except Exception as e:  # noqa: BLE001
+            falhas += 1
+            feitos[k] = {"ok": False, "erro": str(e)[:500].replace(ptok, "***"), "tentativas": tentativas + 1}
+            print("  ERRO:", str(e).replace(ptok, "***"))
+        gravar_json(FEITOS, feitos)
+    return falhas
+
+
 def main():
     teste = "--teste" in sys.argv
     c = renovar(carregar_chave())
@@ -191,6 +290,7 @@ def main():
         lim = chamar("GET", f"/{uid}/content_publishing_limit", fields="quota_usage,config",
                      access_token=tok)
         print("Teste ok. Uso das últimas 24h:", json.dumps(lim.get("data", lim)))
+        fb_rodar(tok, [], {}, teste=True)
         return
     agenda = ler_json(AGENDA, [])
     feitos = ler_json(FEITOS, {})
@@ -219,6 +319,7 @@ def main():
             feitos[item["id"]] = {"ok": False, "erro": str(e)[:500], "tentativas": tentativas + 1}
             print("  ERRO:", e)
         gravar_json(FEITOS, feitos)
+    falhas += fb_rodar(tok, agenda, feitos)
     if falhas:
         sys.exit(f"{falhas} item(ns) com erro: veja instagram-agenda/publicados.json")
 
