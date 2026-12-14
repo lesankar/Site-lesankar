@@ -141,14 +141,14 @@ def container(uid, tok, nome, **extra):
     return r["id"]
 
 
-def publicar(uid, tok, item):
+def publicar(uid, tok, item, tentativa=0):
     tipo, midia = item["tipo"], item["midia"]
     leg = item.get("legenda", "")
     if tipo == "post":
         cid = container(uid, tok, midia[0], caption=leg)
     elif tipo == "reel":
         extra = {"media_type": "REELS", "caption": leg, "share_to_feed": "true"}
-        if item.get("capa"):
+        if item.get("capa") and tentativa == 0:  # se falhar, tenta de novo sem a capa
             extra["cover_url"] = url_midia(item["capa"])
         cid = container(uid, tok, midia[0], **extra)
     elif tipo == "story":
@@ -310,7 +310,7 @@ def main():
             continue
         print(f"Publicando {item['id']} ({item['tipo']}, {item['quando']})…")
         try:
-            mid = publicar(uid, tok, item)
+            mid = publicar(uid, tok, item, tentativas)
             feitos[item["id"]] = {"ok": True, "media_id": mid,
                                   "em": agora().strftime("%Y-%m-%d %H:%M")}
             print("  publicado:", mid)
