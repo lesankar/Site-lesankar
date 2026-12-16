@@ -106,7 +106,7 @@
  },
  "reel-57": {
   "ok": false,
-  "erro": "Instagram respondeu 400: {\"error\":{\"message\":\"Fatal\",\"code\":-1,\"type\":\"OAuthException\",\"error_subcode\":2207085,\"is_transient\":false,\"error_user_msg\":\"Ocorreu um erro interno do servidor. Tente novamente mais tarde.\",\"error_user_title\":\"Erro interno genérico\",\"fbtrace_id\":\"ArX4Ol3HwyREfZAbPVS0C6M\"}}",
-  "tentativas": 2
+  "erro": "Instagram respondeu 400: {\"error\":{\"message\":\"Fatal\",\"code\":-1,\"type\":\"OAuthException\",\"error_subcode\":2207085,\"is_transient\":false,\"error_user_msg\":\"Ocorreu um erro interno do servidor. Tente novamente mais tarde.\",\"error_user_title\":\"Erro interno genérico\",\"fbtrace_id\":\"AqDDr7rkPS8HQfqbump0Czg\"}}",
+  "tentativas": 3
  }
 }
