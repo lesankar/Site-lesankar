@@ -9,6 +9,9 @@ Item da agenda:
    "midia": ["arquivo.jpg"]   (arquivos em midia/instagram do site, ou URLs https),
    "capa": "capa.jpg" (opcional, só reel), "legenda": "texto com #hashtags"}
 
+Reels: o vídeo precisa seguir a especificação da Meta (H.264, AAC 48 kHz até 128 kbps,
+sem B-frames, moov no começo). Prepare cada reel novo com scripts/preparar_reel.sh.
+
 Chave de acesso: só UM segredo no GitHub, IG_TOKEN (a chave que o painel da Meta gera).
 O robô renova a chave sozinho a cada 7 dias (cada uma vale 60 dias) e guarda a chave nova
 criptografada em instagram-agenda/chave.enc, usando o IG_TOKEN original como senha.
@@ -163,8 +166,30 @@ def publicar(uid, tok, item, tentativa=0):
         cid = container_carrossel(uid, tok, filhos, leg)
     else:
         raise RuntimeError(f"tipo desconhecido: {tipo}")
-    r = chamar("POST", f"/{uid}/media_publish", creation_id=cid, access_token=tok)
-    return r["id"]
+    return publicar_container(uid, tok, cid)
+
+
+def publicar_container(uid, tok, cid, esperas=(60, 180)):
+    """Publica um container pronto. A Meta às vezes responde "Fatal" (2207085) num reel já pronto,
+    pedindo para tentar mais tarde: tenta de novo o MESMO container (nunca duplica, porque um
+    container só pode ser publicado uma vez) e confere se ele não saiu mesmo com o erro."""
+    for n in range(len(esperas) + 1):
+        try:
+            return chamar("POST", f"/{uid}/media_publish", creation_id=cid,
+                          access_token=tok)["id"]
+        except RuntimeError as e:
+            erro = e
+        try:
+            st = chamar("GET", f"/{cid}", fields="status_code", access_token=tok).get("status_code")
+        except Exception:  # noqa: BLE001
+            st = None
+        if st == "PUBLISHED":  # saiu apesar do erro: não posta de novo
+            print("  a Meta deu erro, mas o container já aparece como publicado")
+            return cid
+        if n < len(esperas):
+            print(f"  publicar falhou ({str(erro)[:160]}); tentando o mesmo container em {esperas[n]}s")
+            time.sleep(esperas[n])
+    raise RuntimeError(f"ao publicar (container pronto {cid}): {erro}")
 
 
 def container_carrossel(uid, tok, filhos, leg):
