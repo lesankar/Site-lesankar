@@ -144,6 +144,25 @@ def container(uid, tok, nome, **extra):
     return r["id"]
 
 
+def reel_enviando_arquivo(uid, tok, nome, extra):
+    """Envia o vídeo direto para a Meta (upload resumable) em vez de pedir para ela baixar do site.
+    Buscar pelo link dava 'Erro interno genérico' (2207085) nos reels."""
+    with urllib.request.urlopen(url_midia(nome), timeout=300) as r:
+        dados = r.read()
+    c = chamar("POST", f"/{uid}/media", access_token=tok, upload_type="resumable", **extra)
+    up = c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v25.0/{c['id']}"
+    req = urllib.request.Request(up, data=dados, method="POST", headers={
+        "Authorization": "OAuth " + tok, "offset": "0", "file_size": str(len(dados))})
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Meta recusou o envio do vídeo {e.code}: "
+                           + e.read().decode(errors="replace").replace(tok, "***")) from None
+    esperar_pronto(c["id"], tok, minutos=20)
+    return c["id"]
+
+
 def publicar(uid, tok, item, tentativa=0):
     tipo, midia = item["tipo"], item["midia"]
     leg = item.get("legenda", "")
@@ -151,9 +170,9 @@ def publicar(uid, tok, item, tentativa=0):
         cid = container(uid, tok, midia[0], caption=leg)
     elif tipo == "reel":
         extra = {"media_type": "REELS", "caption": leg, "share_to_feed": "true"}
-        if item.get("capa") and tentativa == 0:  # se falhar, tenta de novo sem a capa
+        if item.get("capa") and tentativa < 2:  # na última tentativa vai sem a capa
             extra["cover_url"] = url_midia(item["capa"])
-        cid = container(uid, tok, midia[0], **extra)
+        cid = reel_enviando_arquivo(uid, tok, midia[0], extra)
     elif tipo == "story":
         cid = container(uid, tok, midia[0], media_type="STORIES")
     elif tipo == "carrossel":
