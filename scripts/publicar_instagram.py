@@ -35,6 +35,11 @@ PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "instagra
 AGENDA = os.path.join(PASTA, "agenda.json")
 FEITOS = os.path.join(PASTA, "publicados.json")
 CHAVE = os.path.join(PASTA, "chave.enc")
+# Reels: a Meta recusa reels (erro 2207085) pela chave do usuário do sistema. Com IG_REELS_TOKEN
+# (chave do login do Instagram, gerada no painel do app) os reels vão por graph.instagram.com.
+# A chave dura 60 dias: o robô renova a cada 7 dias e guarda criptografada em reels.enc.
+CHAVE_REELS = os.path.join(PASTA, "reels.enc")
+API_IG = "https://graph.instagram.com/v25.0"
 SP = dt.timezone(dt.timedelta(hours=-3))  # São Paulo (sem horário de verão)
 ATRASO_MAX_H = 36  # se o robô ficou parado mais que isso, não posta coisa velha
 
@@ -140,7 +145,7 @@ def eh_video(nome):
 def container(uid, tok, nome, **extra):
     chave = "video_url" if eh_video(nome) else "image_url"
     r = chamar("POST", f"/{uid}/media", access_token=tok, **{chave: url_midia(nome)}, **extra)
-    esperar_pronto(r["id"], tok)
+    esperar_pronto(r["id"], tok, minutos=20 if eh_video(nome) else 15)
     return r["id"]
 
 
@@ -163,8 +168,54 @@ def reel_enviando_arquivo(uid, tok, nome, extra):
     return c["id"]
 
 
+def chave_reels():
+    """Chave do login do Instagram para reels (ou None). Renova a cada 7 dias."""
+    mudou = False
+    if os.path.exists(CHAVE_REELS):
+        with open(CHAVE_REELS, "rb") as f:
+            c = json.loads(openssl(["-d"], f.read()))
+    else:
+        mudou = True
+        tok = os.environ.get("IG_REELS_TOKEN", "").strip()
+        if not tok:
+            return None
+        c = {"token": tok, "renovado": "2000-01-01"}
+    if (agora().date() - dt.date.fromisoformat(c["renovado"][:10])).days >= 7:
+        try:
+            r = chamar("GET", "https://graph.instagram.com/refresh_access_token",
+                       grant_type="ig_refresh_token", access_token=c["token"])
+            c = {"token": r["access_token"], "renovado": agora().date().isoformat()}
+            mudou = True
+            print("Chave dos reels renovada (vale mais 60 dias).")
+        except Exception as e:  # noqa: BLE001
+            print("Aviso: não consegui renovar a chave dos reels agora:", e)
+    if mudou:
+        with open(CHAVE_REELS, "wb") as f:
+            f.write(openssl([], json.dumps(c).encode()))
+    return c["token"]
+
+
+def publicar_reel_login_instagram(rtok, item, tentativa):
+    """Publica o reel pela API do login do Instagram (graph.instagram.com)."""
+    global API
+    antigo, API = API, API_IG
+    try:
+        uid = chamar("GET", "/me", fields="user_id", access_token=rtok)["user_id"]
+        extra = {"media_type": "REELS", "caption": item.get("legenda", ""), "share_to_feed": "true"}
+        if item.get("capa") and tentativa < 2:
+            extra["cover_url"] = url_midia(item["capa"])
+        cid = container(uid, rtok, item["midia"][0], **extra)
+        return publicar_container(uid, rtok, cid)
+    finally:
+        API = antigo
+
+
 def publicar(uid, tok, item, tentativa=0):
     tipo, midia = item["tipo"], item["midia"]
+    if tipo == "reel":
+        rtok = chave_reels()
+        if rtok:
+            return publicar_reel_login_instagram(rtok, item, tentativa)
     leg = item.get("legenda", "")
     if tipo == "post":
         cid = container(uid, tok, midia[0], caption=leg)

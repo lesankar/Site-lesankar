@@ -35,6 +35,7 @@ jobs:
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
+          IG_REELS_TOKEN: ${{ secrets.IG_REELS_TOKEN }}
           IG_USER_ID: "17841434094537928"  # @lesankarmonitoramento
           FB_PAGE_ID: "1511444305387350"  # pagina Lesankar monitoramento inteligente
           TESTE: ${{ inputs.teste && '1' || '' }}
@@ -47,7 +48,7 @@ jobs:
             git pull --rebase -q || true
             if [ -n "$TESTE" ]; then python3 scripts/publicar_instagram.py --teste; exit $?; fi
             python3 scripts/publicar_instagram.py || erro=1
-            for f in instagram-agenda/publicados.json instagram-agenda/chave.enc instagram-agenda/facebook.enc; do if [ -f "$f" ]; then git add "$f"; fi; done
+            for f in instagram-agenda/publicados.json instagram-agenda/chave.enc instagram-agenda/facebook.enc instagram-agenda/reels.enc; do if [ -f "$f" ]; then git add "$f"; fi; done
             if ! git diff --cached --quiet; then
               git commit -q -m "Robo Instagram: atualiza publicados [skip ci]"
               for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
