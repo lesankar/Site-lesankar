@@ -226,11 +226,35 @@ FB_PAGE_ID = os.environ.get("FB_PAGE_ID", "").strip()
 FB = "https://graph.facebook.com/v25.0"
 
 
+FB_GUARDADA = os.path.join(PASTA, "facebook.enc")
+
+
 def fb_chave_pagina(tok):
-    r = chamar("GET", f"{FB}/{FB_PAGE_ID}", fields="access_token,name", access_token=tok)
-    if "access_token" not in r:
-        raise RuntimeError("a chave ainda não tem acesso de publicação à página")
-    return r["access_token"], r.get("name")
+    """Chave de publicação da página. Ordem: chave já guardada (não expira) -> segredo FB_TOKEN
+    (chave do Rhamon, admin da página, gerada no Graph API Explorer) -> chave do usuário do sistema."""
+    if os.path.exists(FB_GUARDADA):
+        with open(FB_GUARDADA, "rb") as f:
+            c = json.loads(openssl(["-d"], f.read()))
+        try:
+            r = chamar("GET", f"{FB}/{FB_PAGE_ID}", fields="name", access_token=c["token"])
+            return c["token"], r.get("name")
+        except Exception as e:  # noqa: BLE001
+            print("Facebook: chave guardada não serve mais:", str(e)[:200])
+    erros = []
+    for origem in (os.environ.get("FB_TOKEN", "").strip(), tok):
+        if not origem:
+            continue
+        try:
+            r = chamar("GET", f"{FB}/{FB_PAGE_ID}", fields="access_token,name", access_token=origem)
+        except Exception as e:  # noqa: BLE001
+            erros.append(str(e)[:200]); continue
+        if "access_token" in r:
+            # chave de página tirada de uma chave de usuário longa não expira: guarda criptografada
+            with open(FB_GUARDADA, "wb") as f:
+                f.write(openssl([], json.dumps({"token": r["access_token"]}).encode()))
+            return r["access_token"], r.get("name")
+        erros.append("sem access_token da página")
+    raise RuntimeError("a chave ainda não tem acesso de publicação à página: " + " | ".join(erros))
 
 
 def fb_reel(ptok, url, leg):
