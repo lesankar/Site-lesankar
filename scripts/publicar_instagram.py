@@ -287,6 +287,8 @@ def fb_chave_pagina(tok):
         with open(FB_GUARDADA, "rb") as f:
             c = json.loads(openssl(["-d"], f.read()))
         try:
+            if c.get("pagina") != FB_PAGE_ID:
+                raise RuntimeError("chave guardada é de outra página")
             r = chamar("GET", f"{FB}/{FB_PAGE_ID}", fields="name", access_token=c["token"])
             return c["token"], r.get("name")
         except Exception as e:  # noqa: BLE001
@@ -302,7 +304,7 @@ def fb_chave_pagina(tok):
         if "access_token" in r:
             # chave de página tirada de uma chave de usuário longa não expira: guarda criptografada
             with open(FB_GUARDADA, "wb") as f:
-                f.write(openssl([], json.dumps({"token": r["access_token"]}).encode()))
+                f.write(openssl([], json.dumps({"token": r["access_token"], "pagina": FB_PAGE_ID}).encode()))
             return r["access_token"], r.get("name")
         erros.append("sem access_token da página")
     raise RuntimeError("a chave ainda não tem acesso de publicação à página: " + " | ".join(erros))

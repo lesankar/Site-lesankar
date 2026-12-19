@@ -37,7 +37,7 @@ jobs:
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
           IG_REELS_TOKEN: ${{ secrets.IG_REELS_TOKEN }}
           IG_USER_ID: "17841434094537928"  # @lesankarmonitoramento
-          FB_PAGE_ID: "1511444305387350"  # pagina Lesankar monitoramento inteligente
+          FB_PAGE_ID: "1508280809039469"  # pagina nova Lesankar Monitoramento Inteligente (19/12)
           TESTE: ${{ inputs.teste && '1' || '' }}
         run: |
           git config user.name "robo-instagram"
