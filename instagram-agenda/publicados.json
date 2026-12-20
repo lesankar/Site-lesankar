@@ -252,7 +252,7 @@
  "reel-54": {
   "ok": false,
   "erro": "Meta recusou o envio do vídeo 400: {\"debug_info\":{\"retriable\":false,\"type\":\"ProcessingFailedError\",\"message\":\"Request processing failed\"}}",
-  "tentativas": 2
+  "tentativas": 3
  },
  "fb:reel-54": {
   "ok": true,
