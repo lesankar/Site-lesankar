@@ -4,9 +4,13 @@
 #
 # Variáveis opcionais para alerta no WhatsApp via CallMeBot (grátis, https://www.callmebot.com/blog/free-api-whatsapp-messages/):
 #   WHATS_FONE=5511982631120   WHATS_APIKEY=123456
+# 24/12/2026 (B4): aviso no CELULAR pelo ntfy (grátis, app "ntfy"): segredo NTFY_TOPICO = o nome do tópico assinado no app.
+#   Só avisa com 2 FALHAS SEGUIDAS: se algo falha, confere tudo de novo depois de ESPERA_S segundos (padrão 120).
 set -uo pipefail
 
 UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+FALHAS=()
+checar() {
 FALHAS=()
 
 # formato: URL | texto que PRECISA aparecer | regex que NÃO pode aparecer
@@ -63,14 +67,24 @@ fi
 rm -f "$saude"
 
 # portas dos rastreadores (só funciona onde há saída TCP livre, ex.: VPS ou GitHub Actions)
-for porta in 5023 5024; do
+# 5023 GT06/J16, 5024 H02, 5030 porta única das outras marcas (tradutor, 24/12/2026)
+for porta in 5023 5024 5030; do
   if timeout 8 bash -c "</dev/tcp/rastreio.lesankar.com.br/$porta" 2>/dev/null; then echo "OK   tcp $porta"; else FALHAS+=("porta $porta (rastreadores) fechada"); fi
 done
+}
 
+checar
 if [ ${#FALHAS[@]} -eq 0 ]; then echo "Tudo certo."; exit 0; fi
+echo "1ª falha: $(printf '%s; ' "${FALHAS[@]}") - conferindo de novo em ${ESPERA_S:-120} s"
+sleep "${ESPERA_S:-120}"
+checar
+if [ ${#FALHAS[@]} -eq 0 ]; then echo "Voltou sozinho na 2ª conferência: sem aviso."; exit 0; fi
 
 MSG="Lesankar ALERTA: $(printf '%s; ' "${FALHAS[@]}")"
 echo "$MSG"
+if [ -n "${NTFY_TOPICO:-}" ]; then
+  curl -s --max-time 20 -H "Title: Lesankar fora do ar" -H "Priority: high" -H "Tags: rotating_light" -d "$MSG" "https://ntfy.sh/${NTFY_TOPICO}" >/dev/null || true
+fi
 if [ -n "${WHATS_FONE:-}" ] && [ -n "${WHATS_APIKEY:-}" ]; then
   curl -s --max-time 20 -G "https://api.callmebot.com/whatsapp.php" \
     --data-urlencode "phone=$WHATS_FONE" --data-urlencode "apikey=$WHATS_APIKEY" --data-urlencode "text=$MSG" >/dev/null || true
