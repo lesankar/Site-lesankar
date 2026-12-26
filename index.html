@@ -357,7 +357,10 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 <li><a href="#loja">Loja</a></li>
 <li><a href="/frotas/">Empresas</a></li>
 <li><a href="#contato">Contato</a></li>
+<li id="nav-area-cliente" hidden><a href="https://cliente.lesankar.com.br/" rel="noopener" aria-label="Área do cliente"><span class="ac-longo">Área do cliente</span><span class="ac-curto">Cliente</span></a></li>
 </ul>
+<style>#nav-area-cliente .ac-curto{display:none}@media (min-width:900px){.area-on #links a{white-space:nowrap}}@media (min-width:900px) and (max-width:1365px){.area-on #links ul{gap:20px}}@media (min-width:900px) and (max-width:1099px){.area-on #links ul{gap:11px}.area-on #links a{letter-spacing:0;font-size:.76rem}}@media (min-width:900px) and (max-width:1199px){#nav-area-cliente .ac-longo{display:none}#nav-area-cliente .ac-curto{display:inline}}</style>
+<script>/* 26/12/2026: botão "Área do cliente" LIGADO em 28/12/2026 com a abertura da área para todos (AREA_CLIENTE_ABERTA = false desliga) */(function(){var AREA_CLIENTE_ABERTA=true;if(AREA_CLIENTE_ABERTA||/[?&]area=1(&|$)/.test(location.search)){var e=document.getElementById('nav-area-cliente');if(e)e.hidden=false;document.documentElement.classList.add('area-on');}})();</script>
 </nav>
 <button class="cart-btn" id="cart-open" type="button" aria-label="Abrir pedido">
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h2l2.4 11h11L21 7H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg>
